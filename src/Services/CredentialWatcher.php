@@ -165,17 +165,20 @@ class CredentialWatcher
 
         $request = app()->bound('request') ? app('request') : null;
         $request = $request instanceof Request ? $request : null;
+        $forceLogout = (bool) config('canary.credentials.logout_if_authenticated', true);
 
         $this->recorder->record(
             kind: TripKind::Credential,
             severity: TripSeverity::Critical,
             signal: $matchedIdentity,
             request: $request,
-            excerpt: 'Session authenticated with canary identity; forced logout executed',
+            excerpt: $forceLogout
+                ? 'Session authenticated with canary identity; forced logout executed'
+                : 'Session authenticated with canary identity; forced logout disabled',
             meta: ['guard' => $event->guard, 'source' => 'authenticated_guard'],
         );
 
-        if (! (bool) config('canary.credentials.logout_if_authenticated', true)) {
+        if (! $forceLogout) {
             return;
         }
 

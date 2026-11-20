@@ -64,6 +64,26 @@ it('trips when a canary identity attempts authentication and forces logout if au
     expect($sourcesAfterLogin)->toContain('authenticated_guard');
 });
 
+it('records an accurate excerpt when forced logout is disabled', function (): void {
+    $user = User::query()->create([
+        'name' => 'Canary Trap',
+        'email' => 'canary-admin@localhost',
+        'password' => bcrypt('secret-password'),
+    ]);
+
+    config()->set('canary.credentials.identities', ['canary-admin@localhost']);
+    config()->set('canary.credentials.logout_if_authenticated', false);
+
+    Auth::login($user);
+
+    expect(Auth::check())->toBeTrue();
+
+    $trip = CanaryTrip::query()->latest('id')->first();
+
+    expect($trip?->meta['source'] ?? null)->toBe('authenticated_guard');
+    expect((string) $trip?->excerpt)->toContain('forced logout disabled');
+});
+
 it('refreshes memoized token hashes after the short worker memory ttl', function (): void {
     $store = app(TokenStore::class);
     expect($store->activeHashes())->toBe([]);
