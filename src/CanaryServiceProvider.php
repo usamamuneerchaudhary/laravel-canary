@@ -68,9 +68,10 @@ class CanaryServiceProvider extends ServiceProvider
             ], 'canary-migrations');
         }
 
+        $this->schedulePruning();
+
         $this->app->booted(function (): void {
             $this->registerDecoyRoutes();
-            $this->schedulePruning();
         });
     }
 
@@ -157,18 +158,25 @@ class CanaryServiceProvider extends ServiceProvider
     }
 
     /**
-     * Schedule daily trip pruning when running in console mode and enabled in config.
+     * Schedule daily trip pruning in console mode once the scheduler is resolved, when enabled in config.
+     *
+     * Hooking resolution avoids building the Schedule on every console boot.
      */
     private function schedulePruning(): void
     {
-        if (! $this->app->runningInConsole() || ! (bool) config('canary.schedule.prune', true)) {
+        if (! $this->app->runningInConsole()) {
             return;
         }
 
-        $this->app->make(Schedule::class)
-            ->command('canary:prune')
-            ->dailyAt((string) config('canary.schedule.prune_at', '03:30'))
-            ->withoutOverlapping()
-            ->name('canary:prune');
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            if (! (bool) config('canary.schedule.prune', true)) {
+                return;
+            }
+
+            $schedule->command('canary:prune')
+                ->dailyAt((string) config('canary.schedule.prune_at', '03:30'))
+                ->withoutOverlapping()
+                ->name('canary:prune');
+        });
     }
 }

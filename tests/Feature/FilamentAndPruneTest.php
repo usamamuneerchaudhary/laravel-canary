@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
 use Usamamuneerchaudhary\Canary\Enums\TripKind;
@@ -99,4 +101,12 @@ it('prunes canary trips older than the retention window', function (): void {
     expect($exitCode)->toBe(0);
     expect(CanaryTrip::query()->find($expired->id))->toBeNull();
     expect(CanaryTrip::query()->find($recent->id))->not->toBeNull();
+});
+
+it('registers the daily prune on the scheduler', function (): void {
+    $events = collect(app(Schedule::class)->events())
+        ->filter(static fn (Event $event): bool => str_contains((string) $event->command, 'canary:prune'));
+
+    expect($events)->toHaveCount(1);
+    expect($events->first()?->expression)->toBe('30 3 * * *');
 });
