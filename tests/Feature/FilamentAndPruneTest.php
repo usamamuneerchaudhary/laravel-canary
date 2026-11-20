@@ -103,6 +103,33 @@ it('prunes canary trips older than the retention window', function (): void {
     expect(CanaryTrip::query()->find($recent->id))->not->toBeNull();
 });
 
+it('prunes more expired trips than one batch in bounded chunks', function (): void {
+    $expiredAt = now()->subDays(45);
+
+    foreach (array_chunk(range(1, 2500), 250) as $batch) {
+        CanaryTrip::query()->insert(array_map(static fn (int $i): array => [
+            'kind' => TripKind::Decoy->value,
+            'severity' => TripSeverity::High->value,
+            'signal' => '/.env',
+            'tripped_at' => $expiredAt,
+            'created_at' => $expiredAt,
+            'updated_at' => $expiredAt,
+        ], $batch));
+    }
+
+    $recent = CanaryTrip::query()->create([
+        'kind' => TripKind::Decoy,
+        'severity' => TripSeverity::High,
+        'signal' => '/wp-login.php',
+        'tripped_at' => now()->subDay(),
+    ]);
+
+    Artisan::call('canary:prune', ['--days' => 30]);
+
+    expect(Artisan::output())->toContain('Pruned 2500 canary trip(s)');
+    expect(CanaryTrip::query()->pluck('id')->all())->toBe([$recent->id]);
+});
+
 it('registers the daily prune on the scheduler', function (): void {
     $events = collect(app(Schedule::class)->events())
         ->filter(static fn (Event $event): bool => str_contains((string) $event->command, 'canary:prune'));
