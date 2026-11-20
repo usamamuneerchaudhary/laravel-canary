@@ -111,7 +111,7 @@ it('redacts canary tokens from stored paths and webhook payloads', function (): 
         && ! str_contains($request->body(), $secret));
 });
 
-it('ignores non-http, ipv6 loopback, and metadata webhook targets', function (): void {
+it('ignores non-http, loopback, metadata, and obfuscated numeric webhook targets', function (): void {
     Http::preventStrayRequests();
     Http::fake();
 
@@ -120,6 +120,13 @@ it('ignores non-http, ipv6 loopback, and metadata webhook targets', function ():
         'http://[::1]:8080/hook',
         'http://0.0.0.0/hook',
         'file:///etc/passwd',
+        'http://2130706433/hook',
+        'http://0x7f000001/hook',
+        'http://0177.0.0.1/hook',
+        'http://127.1/hook',
+        'http://[::ffff:7f00:1]/hook',
+        'http://[::ffff:169.254.169.254]/hook',
+        'http://[fe80::1]/hook',
     ] as $target) {
         config()->set('canary.alerts.webhook_url', $target);
 
