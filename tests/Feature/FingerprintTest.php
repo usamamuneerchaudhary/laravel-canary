@@ -45,3 +45,22 @@ it('skips excluded paths during fingerprint inspection', function (): void {
 
     expect(CanaryTrip::query()->count())->toBe(0);
 });
+
+it('does not treat ampersand-separated id parameters as command injection', function (): void {
+    $this->get('/normal?page=2&id=5&id[]=7')->assertOk();
+    $this->call('POST', '/posts', [], [], [], [
+        'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+    ], 'name=Jane&id=42&body=hello')->assertOk();
+
+    expect(CanaryTrip::query()->count())->toBe(0);
+});
+
+it('still records command injection in query values', function (): void {
+    $this->get('/normal?host='.rawurlencode('example.com; id'))->assertOk();
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip)->not->toBeNull();
+    expect($trip->kind)->toBe(TripKind::Fingerprint);
+    expect($trip->signal)->toBe('cmd_injection');
+});

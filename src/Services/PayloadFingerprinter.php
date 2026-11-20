@@ -95,7 +95,10 @@ class PayloadFingerprinter
     }
 
     /**
-     * Extract bounded textual candidates from URI, query, form fields, and request body.
+     * Extract bounded textual candidates from the path, query, form fields, and request body.
+     *
+     * The query string is inspected as parsed keys and values rather than raw, so `&`
+     * separators (for example `?page=2&id=5`) are never mistaken for shell operators.
      *
      * @return list<string>
      */
@@ -104,14 +107,14 @@ class PayloadFingerprinter
         $maxBytes = max(256, (int) config('canary.fingerprints.max_body_bytes', 8192));
         $candidates = [];
 
-        $uri = $request->getRequestUri();
+        $path = explode('?', $request->getRequestUri(), 2)[0];
 
-        if ($uri !== '') {
-            $candidates[] = $uri;
-            $decodedUri = rawurldecode($uri);
+        if ($path !== '') {
+            $candidates[] = $path;
+            $decodedPath = rawurldecode($path);
 
-            if ($decodedUri !== $uri) {
-                $candidates[] = $decodedUri;
+            if ($decodedPath !== $path) {
+                $candidates[] = $decodedPath;
             }
         }
 
@@ -131,7 +134,7 @@ class PayloadFingerprinter
             $raw = $request->getContent();
 
             if (is_string($raw) && $raw !== '') {
-                $candidates[] = mb_substr($raw, 0, $maxBytes);
+                $candidates[] = substr($raw, 0, $maxBytes);
             }
         }
 
@@ -139,7 +142,10 @@ class PayloadFingerprinter
     }
 
     /**
-     * Only inspect raw body bytes for text, JSON, XML, or URL-encoded content types.
+     * Only inspect raw body bytes for text, JSON, or XML content types.
+     *
+     * URL-encoded bodies are skipped because their fields are already inspected
+     * individually, and the raw `a=1&id=2` form would read `&` as a shell operator.
      */
     private function hasInspectableBody(Request $request): bool
     {
@@ -153,21 +159,28 @@ class PayloadFingerprinter
             return true;
         }
 
+        if (str_contains($contentType, 'x-www-form-urlencoded')) {
+            return false;
+        }
+
         return str_starts_with($contentType, 'text/')
             || str_contains($contentType, 'json')
-            || str_contains($contentType, 'xml')
-            || str_contains($contentType, 'x-www-form-urlencoded');
+            || str_contains($contentType, 'xml');
     }
 
     /**
-     * Recursively collect scalar string values from nested request arrays.
+     * Recursively collect string keys and scalar string values from nested request arrays.
      *
      * @param  array<mixed>  $values
      * @param  list<string>  $out
      */
     private function collectStrings(array $values, array &$out): void
     {
-        foreach ($values as $value) {
+        foreach ($values as $key => $value) {
+            if (is_string($key) && $key !== '') {
+                $out[] = mb_substr($key, 0, 2048);
+            }
+
             if (is_string($value) && $value !== '') {
                 $out[] = mb_substr($value, 0, 2048);
             } elseif (is_array($value)) {
