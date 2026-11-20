@@ -19,6 +19,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\LivewireServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -111,5 +112,10 @@ abstract class TestCase extends Orchestra
             'ok' => true,
             'body' => $request->input('body'),
         ]));
+        $router->get('/token-lookup', static function (Request $request) {
+            DB::select('select * from users where remember_token = ?', [(string) $request->bearerToken()]);
+
+            return response('ok', 200);
+        });
     }
 }

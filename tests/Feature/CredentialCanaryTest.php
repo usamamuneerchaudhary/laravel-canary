@@ -148,3 +148,29 @@ it('trips when a canary token is sent in an authorization header without leaking
     expect(json_encode($trip->headers))->not->toContain($secret);
     expect((string) $trip->excerpt)->not->toContain($secret);
 });
+
+it('records one credential trip when a request both sends and looks up a canary token', function (): void {
+    $issued = app(TokenStore::class)->issue('lookup-bait');
+
+    $this->withHeaders(['Authorization' => 'Bearer '.$issued['secret']])
+        ->get('/token-lookup')
+        ->assertOk();
+
+    expect(CanaryTrip::query()->where('signal', 'lookup-bait')->count())->toBe(1);
+    expect(CanaryToken::query()->where('label', 'lookup-bait')->value('trips_count'))->toBe(1);
+
+    $this->withHeaders(['Authorization' => 'Bearer '.$issued['secret']])
+        ->get('/token-lookup')
+        ->assertOk();
+
+    expect(CanaryTrip::query()->where('signal', 'lookup-bait')->count())->toBe(2);
+});
+
+it('keeps recording repeat query matches outside HTTP requests', function (): void {
+    $issued = app(TokenStore::class)->issue('worker-bait');
+
+    DB::select('select * from users where remember_token = ?', [$issued['secret']]);
+    DB::select('select * from users where remember_token = ?', [$issued['secret']]);
+
+    expect(CanaryTrip::query()->where('signal', 'worker-bait')->count())->toBe(2);
+});

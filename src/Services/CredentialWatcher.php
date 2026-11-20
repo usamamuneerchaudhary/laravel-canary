@@ -16,6 +16,11 @@ use Usamamuneerchaudhary\Canary\Support\TokenStore;
 
 class CredentialWatcher
 {
+    /**
+     * Request attribute set by CanaryMiddleware that tracks credential signals already recorded for an HTTP request.
+     */
+    public const RECORDED_ATTRIBUTE = 'canary.recorded_credentials';
+
     private bool $inspectingQuery = false;
 
     /**
@@ -99,13 +104,11 @@ class CredentialWatcher
             if ($matchedIdentity !== null) {
                 $this->suppressAuthQueryMatch($value);
 
-                $this->recorder->record(
-                    kind: TripKind::Credential,
-                    severity: TripSeverity::Critical,
-                    signal: $matchedIdentity,
-                    request: $request,
-                    excerpt: sprintf('Auth attempt for canary identity (%s)', (string) $key),
-                    meta: ['guard' => $event->guard, 'source' => 'auth_attempt'],
+                $this->recordIdentityTrip(
+                    $matchedIdentity,
+                    $request,
+                    sprintf('Auth attempt for canary identity (%s)', (string) $key),
+                    ['guard' => $event->guard, 'source' => 'auth_attempt'],
                 );
 
                 return;
@@ -167,15 +170,13 @@ class CredentialWatcher
         $request = $request instanceof Request ? $request : null;
         $forceLogout = (bool) config('canary.credentials.logout_if_authenticated', true);
 
-        $this->recorder->record(
-            kind: TripKind::Credential,
-            severity: TripSeverity::Critical,
-            signal: $matchedIdentity,
-            request: $request,
-            excerpt: $forceLogout
+        $this->recordIdentityTrip(
+            $matchedIdentity,
+            $request,
+            $forceLogout
                 ? 'Session authenticated with canary identity; forced logout executed'
                 : 'Session authenticated with canary identity; forced logout disabled',
-            meta: ['guard' => $event->guard, 'source' => 'authenticated_guard'],
+            ['guard' => $event->guard, 'source' => 'authenticated_guard'],
         );
 
         if (! $forceLogout) {
@@ -251,17 +252,10 @@ class CredentialWatcher
                 $matchedIdentity = $this->matchIdentity($binding);
 
                 if ($matchedIdentity !== null) {
-                    $this->recorder->record(
-                        kind: TripKind::Credential,
-                        severity: TripSeverity::Critical,
-                        signal: $matchedIdentity,
-                        request: $request,
-                        excerpt: 'Canary identity matched in SQL query binding',
-                        meta: [
-                            'source' => 'query_binding',
-                            'connection' => $query->connectionName,
-                        ],
-                    );
+                    $this->recordIdentityTrip($matchedIdentity, $request, 'Canary identity matched in SQL query binding', [
+                        'source' => 'query_binding',
+                        'connection' => $query->connectionName,
+                    ]);
 
                     return;
                 }
@@ -355,6 +349,58 @@ class CredentialWatcher
     }
 
     /**
+     * Record a critical trip for a matched canary identity unless this HTTP request already recorded it.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function recordIdentityTrip(string $identity, ?Request $request, string $excerpt, array $meta): void
+    {
+        if (! $this->claimRequestSlot($request, 'identity:'.strtolower($identity), $meta)) {
+            return;
+        }
+
+        $this->recorder->record(
+            kind: TripKind::Credential,
+            severity: TripSeverity::Critical,
+            signal: $identity,
+            request: $request,
+            excerpt: $excerpt,
+            meta: $meta,
+        );
+    }
+
+    /**
+     * Allow one credential trip per signal per HTTP request.
+     *
+     * A token in a header that the app also looks up in SQL would otherwise record
+     * two critical trips for one request. Only requests marked by CanaryMiddleware
+     * are deduplicated, so queue workers and console commands that share a long-lived
+     * request object keep recording every hit. A successful login with a canary
+     * identity is always recorded because it escalates an earlier attempt.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function claimRequestSlot(?Request $request, string $key, array $meta): bool
+    {
+        if ($request === null || ! $request->attributes->has(self::RECORDED_ATTRIBUTE)) {
+            return true;
+        }
+
+        $recorded = $request->attributes->get(self::RECORDED_ATTRIBUTE);
+        $recorded = is_array($recorded) ? $recorded : [];
+        $alwaysRecord = ($meta['source'] ?? null) === 'authenticated_guard';
+
+        if (isset($recorded[$key]) && ! $alwaysRecord) {
+            return false;
+        }
+
+        $recorded[$key] = true;
+        $request->attributes->set(self::RECORDED_ATTRIBUTE, $recorded);
+
+        return true;
+    }
+
+    /**
      * Record a trip for a matched canary token, redacting the matched secret, and increment its hit counter.
      *
      * @param  array{id: int, label: string, kind: string, value: string}  $match
@@ -362,6 +408,10 @@ class CredentialWatcher
      */
     private function recordTokenTrip(array $match, ?Request $request, string $excerpt, array $meta): void
     {
+        if (! $this->claimRequestSlot($request, 'token:'.$match['label'], $meta)) {
+            return;
+        }
+
         $token = $this->tokens->findModel($match['id']);
 
         $this->recorder->record(

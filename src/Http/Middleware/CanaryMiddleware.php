@@ -29,6 +29,8 @@ class CanaryMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
+        $request->attributes->set(CredentialWatcher::RECORDED_ATTRIBUTE, []);
+
         try {
             return $next($request);
         } finally {
