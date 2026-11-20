@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Usamamuneerchaudhary\Canary\Events\CanaryTripped;
 use Usamamuneerchaudhary\Canary\Jobs\SendCanaryWebhook;
 use Usamamuneerchaudhary\Canary\Models\CanaryTrip;
 use Usamamuneerchaudhary\Canary\Support\Redactor;
@@ -18,6 +20,19 @@ it('keeps truncated paths and user agents within their column lengths', function
     expect(mb_strlen((string) $redactor->redactPath('/'.str_repeat('a', 5000))))->toBe(2048);
     expect(mb_strlen((string) $redactor->redactText(str_repeat('b', 1000))))->toBe(256);
     expect(mb_strlen((string) $redactor->truncateUserAgent(str_repeat('c', 4096))))->toBe(512);
+});
+
+it('still dispatches CanaryTripped when webhook delivery fails on the sync queue', function (): void {
+    Event::fake([CanaryTripped::class]);
+    Http::preventStrayRequests();
+    Http::fake(['hooks.example.test/*' => Http::response('unavailable', 503)]);
+
+    config()->set('canary.alerts.webhook_url', 'https://hooks.example.test/canary');
+
+    $this->get('/.env')->assertNotFound();
+
+    expect(CanaryTrip::query()->count())->toBe(1);
+    Event::assertDispatched(CanaryTripped::class, 1);
 });
 
 it('drops forbidden headers and strips secrets from webhook payloads', function (): void {

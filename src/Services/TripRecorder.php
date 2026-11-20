@@ -75,10 +75,6 @@ class TripRecorder
                     ]);
             }
 
-            $this->alerts->dispatch($trip);
-            CanaryTripped::dispatch($trip);
-
-            return $trip;
         } catch (Throwable $exception) {
             Log::warning('Canary failed to record trip.', [
                 'kind' => $kind->value,
@@ -87,6 +83,37 @@ class TripRecorder
             ]);
 
             return null;
+        }
+
+        $this->notify($trip);
+
+        return $trip;
+    }
+
+    /**
+     * Send alerts and dispatch the CanaryTripped event for a persisted trip.
+     *
+     * Each step is isolated so a failing webhook (for example on the sync queue)
+     * or a throwing listener never suppresses the other.
+     */
+    private function notify(CanaryTrip $trip): void
+    {
+        try {
+            $this->alerts->dispatch($trip);
+        } catch (Throwable $exception) {
+            Log::warning('Canary failed to dispatch trip alerts.', [
+                'trip_id' => $trip->id,
+                'exception' => $exception->getMessage(),
+            ]);
+        }
+
+        try {
+            CanaryTripped::dispatch($trip);
+        } catch (Throwable $exception) {
+            Log::warning('Canary failed to dispatch the CanaryTripped event.', [
+                'trip_id' => $trip->id,
+                'exception' => $exception->getMessage(),
+            ]);
         }
     }
 }
