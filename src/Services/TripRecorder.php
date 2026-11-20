@@ -60,7 +60,7 @@ class TripRecorder
                 'ip' => $request?->ip(),
                 'user_agent' => $this->redactor->truncateUserAgent($request?->userAgent()),
                 'user_id' => $userId !== null ? (string) $userId : null,
-                'headers' => $request !== null ? $this->redactor->sanitizeHeaders($request) : [],
+                'headers' => $request !== null ? $this->redactor->sanitizeHeaders($request, $secrets) : [],
                 'excerpt' => $this->redactor->redactText($excerpt, $secrets),
                 'meta' => $meta !== [] ? $meta : null,
                 'tripped_at' => $now,

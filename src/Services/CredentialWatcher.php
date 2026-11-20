@@ -355,9 +355,9 @@ class CredentialWatcher
     }
 
     /**
-     * Record a trip for a matched canary token and increment its hit counter.
+     * Record a trip for a matched canary token, redacting the matched secret, and increment its hit counter.
      *
-     * @param  array{id: int, label: string, kind: string}  $match
+     * @param  array{id: int, label: string, kind: string, value: string}  $match
      * @param  array<string, mixed>  $meta
      */
     private function recordTokenTrip(array $match, ?Request $request, string $excerpt, array $meta): void
@@ -372,6 +372,7 @@ class CredentialWatcher
             excerpt: $excerpt,
             meta: $meta,
             token: $token,
+            secrets: [$match['value']],
         );
     }
 

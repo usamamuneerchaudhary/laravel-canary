@@ -158,7 +158,10 @@ class TokenStore
     /**
      * Match a string value against registered token hashes without decrypting secrets.
      *
-     * @return array{id: int, label: string, kind: string}|null
+     * The returned `value` is the exact matched secret, so callers can redact it from
+     * stored paths and headers even when it does not use the `cnr_` format.
+     *
+     * @return array{id: int, label: string, kind: string, value: string}|null
      */
     public function matchValue(string $value): ?array
     {
@@ -185,6 +188,7 @@ class TokenStore
                         'id' => $entry['id'],
                         'label' => $entry['label'],
                         'kind' => $entry['kind'],
+                        'value' => $candidate,
                     ];
                 }
             }

@@ -134,6 +134,31 @@ it('ignores non-http, ipv6 loopback, and metadata webhook targets', function ():
     Http::assertNothingSent();
 });
 
+it('redacts custom-format token secrets from stored paths and headers', function (): void {
+    $secret = 'AKIAFAKECANARY0001';
+    app(TokenStore::class)->issue('aws-bait', $secret);
+
+    $this->withHeaders(['Referer' => 'https://evil.test/?leak='.$secret])
+        ->get('/files/'.$secret.'?k='.$secret)
+        ->assertNotFound();
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip?->signal)->toBe('aws-bait');
+    expect($trip?->path)->toBe('/files/[REDACTED]');
+    expect($trip?->headers['referer'] ?? null)->toBe('https://evil.test/?leak=[REDACTED]');
+    expect(json_encode($trip?->toArray()))->not->toContain($secret);
+});
+
+it('masks cnr_ tokens inside allow-listed headers on decoy trips', function (): void {
+    $this->withHeaders(['Referer' => 'https://evil.test/?leak=cnr_NotARegisteredToken123'])
+        ->get('/.env')
+        ->assertNotFound();
+
+    expect(CanaryTrip::query()->first()?->headers['referer'] ?? null)
+        ->toBe('https://evil.test/?leak=[REDACTED_TOKEN]');
+});
+
 it('does not break the request when the canary_trips table is missing', function (): void {
     Schema::dropIfExists('canary_trips');
 

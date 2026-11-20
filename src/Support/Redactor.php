@@ -24,11 +24,14 @@ class Redactor
     ];
 
     /**
-     * Extract only allow-listed headers from the incoming request.
+     * Extract only allow-listed headers from the incoming request, masking tokens and secrets in their values.
      *
+     * Allow-listed headers such as Referer or Origin can still carry a token in a URL.
+     *
+     * @param  list<string>  $secrets
      * @return array<string, string>
      */
-    public function sanitizeHeaders(Request $request): array
+    public function sanitizeHeaders(Request $request, array $secrets = []): array
     {
         $configured = config('canary.redaction.allowed_headers', []);
 
@@ -62,12 +65,13 @@ class Redactor
             }
 
             $joined = implode(', ', array_filter($values, static fn ($value): bool => is_string($value)));
+            $clean = $this->sanitize($joined, $secrets, 512);
 
-            if ($joined === '') {
+            if ($clean === null) {
                 continue;
             }
 
-            $sanitized[$normalized] = mb_substr($joined, 0, 512);
+            $sanitized[$normalized] = $clean;
         }
 
         return $sanitized;
@@ -112,7 +116,11 @@ class Redactor
 
         foreach ($secrets as $secret) {
             if ($secret !== '') {
-                $clean = str_replace($secret, '[REDACTED]', $clean);
+                $clean = str_replace(
+                    array_unique([$secret, rawurlencode($secret), urlencode($secret)]),
+                    '[REDACTED]',
+                    $clean,
+                );
             }
         }
 
