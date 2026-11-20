@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use Usamamuneerchaudhary\Canary\Enums\TripKind;
+use Usamamuneerchaudhary\Canary\Models\CanaryTrip;
+
+it('records a fingerprint trip on a real POST without blocking the 200 response', function (): void {
+    $response = $this->postJson('/posts', [
+        'body' => "' OR 1=1 --",
+    ]);
+
+    $response->assertOk()->assertJson(['ok' => true]);
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip)->not->toBeNull();
+    expect($trip->kind)->toBe(TripKind::Fingerprint);
+    expect($trip->signal)->toBe('sqli_tautology');
+});
+
+it('records path traversal and union select fingerprints', function (): void {
+    $this->get('/normal?file=../../etc/passwd')->assertOk();
+    $this->postJson('/posts', ['body' => '1 UNION ALL SELECT null, password FROM users'])->assertOk();
+
+    expect(CanaryTrip::query()->pluck('signal')->all())
+        ->toBe(['path_traversal', 'sqli_union_select']);
+});
+
+it('does not trigger on normal prose containing apostrophes or words like union and select', function (): void {
+    $response = $this->postJson('/posts', [
+        'body' => "O'Brien said the workers formed a union to select a new delegate for today's meeting.",
+    ]);
+
+    $response->assertOk();
+    expect(CanaryTrip::query()->count())->toBe(0);
+});
+
+it('skips excluded paths during fingerprint inspection', function (): void {
+    config()->set('canary.fingerprints.exclude_paths', ['excluded/*']);
+
+    $this->postJson('/excluded/comments', [
+        'body' => '../../etc/passwd',
+    ])->assertOk();
+
+    expect(CanaryTrip::query()->count())->toBe(0);
+});
