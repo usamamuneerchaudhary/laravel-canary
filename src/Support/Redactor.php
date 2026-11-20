@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Usamamuneerchaudhary\Canary\Support;
+
+use Illuminate\Http\Request;
+
+class Redactor
+{
+    /**
+     * Headers that are never persisted regardless of configuration.
+     *
+     * @var list<string>
+     */
+    private const FORBIDDEN_HEADERS = [
+        'authorization',
+        'cookie',
+        'proxy-authorization',
+        'set-cookie',
+        'x-api-key',
+        'x-csrf-token',
+        'x-xsrf-token',
+    ];
+
+    /**
+     * Extract only allow-listed headers from the incoming request.
+     *
+     * @return array<string, string>
+     */
+    public function sanitizeHeaders(Request $request): array
+    {
+        $configured = config('canary.redaction.allowed_headers', []);
+
+        if (! is_array($configured) || $configured === []) {
+            return [];
+        }
+
+        $allowed = [];
+
+        foreach ($configured as $name) {
+            if (! is_string($name)) {
+                continue;
+            }
+
+            $normalized = strtolower(trim($name));
+
+            if ($normalized === '' || in_array($normalized, self::FORBIDDEN_HEADERS, true)) {
+                continue;
+            }
+
+            $allowed[$normalized] = true;
+        }
+
+        $sanitized = [];
+
+        foreach ($request->headers->all() as $headerName => $values) {
+            $normalized = strtolower((string) $headerName);
+
+            if (! isset($allowed[$normalized])) {
+                continue;
+            }
+
+            $joined = implode(', ', array_filter($values, static fn ($value): bool => is_string($value)));
+
+            if ($joined === '') {
+                continue;
+            }
+
+            $sanitized[$normalized] = mb_substr($joined, 0, 512);
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * Redact secrets and tokens from a request path while preserving normal path length.
+     *
+     * @param  list<string>  $secrets
+     */
+    public function redactPath(?string $path, array $secrets = []): ?string
+    {
+        return $this->sanitize($path, $secrets, 2048);
+    }
+
+    /**
+     * Mask token patterns and explicit secrets, then truncate the excerpt.
+     *
+     * Returns null when the input is null or empty after trimming.
+     *
+     * @param  list<string>  $secrets
+     */
+    public function redactText(?string $value, array $secrets = []): ?string
+    {
+        $maxLength = max(32, (int) config('canary.redaction.max_excerpt_length', 256));
+
+        return $this->sanitize($value, $secrets, $maxLength);
+    }
+
+    /**
+     * Strip secrets, token formats, and control characters, then bound to maxLength.
+     *
+     * @param  list<string>  $secrets
+     */
+    private function sanitize(?string $value, array $secrets, int $maxLength): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $clean = $value;
+
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $clean = str_replace($secret, '[REDACTED]', $clean);
+            }
+        }
+
+        $clean = (string) preg_replace('/\bcnr_[A-Za-z0-9]{12,128}\b/', '[REDACTED_TOKEN]', $clean);
+        $clean = (string) preg_replace('/\bBearer\s+[A-Za-z0-9._\-~+\/=]+/i', 'Bearer [REDACTED]', $clean);
+        $clean = (string) preg_replace('/\bBasic\s+[A-Za-z0-9+\/=]+/i', 'Basic [REDACTED]', $clean);
+        $clean = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', ' ', $clean);
+        $clean = trim($clean);
+
+        if ($clean === '') {
+            return null;
+        }
+
+        if (mb_strlen($clean) > $maxLength) {
+            return mb_substr($clean, 0, $maxLength).'...';
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Truncate the user agent string to the configured maximum length.
+     */
+    public function truncateUserAgent(?string $userAgent): ?string
+    {
+        if (! is_string($userAgent) || trim($userAgent) === '') {
+            return null;
+        }
+
+        $maxLength = max(32, (int) config('canary.redaction.max_user_agent_length', 512));
+
+        return mb_substr(trim($userAgent), 0, $maxLength);
+    }
+}
