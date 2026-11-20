@@ -123,6 +123,10 @@ return [
     |--------------------------------------------------------------------------
     | Storage and retention
     |--------------------------------------------------------------------------
+    | Trips are written on the default connection unless one is set here. A trip
+    | recorded inside an application transaction that rolls back is lost, along
+    | with its after-commit webhook. Point this at a dedicated connection (for
+    | example a second connection to the same database) to keep trips durable.
     */
     'storage' => [
         'connection' => null,

@@ -77,6 +77,7 @@ php artisan vendor:publish --tag=canary-config
 - **Web server forwarding**: Nginx and Apache often block dotfiles such as `/.env` or `/.git/config` before requests reach PHP. Forward bait paths you want to observe to `index.php`. Canary handlers never read `.env` or any file from disk.
 - **Trusted proxies**: Configure Laravel's trusted proxies (`bootstrap/app.php`) when running behind Cloudflare, a load balancer, or Nginx so `$request->ip()` reflects the client rather than the proxy.
 - **Webhooks and Slack**: Set `CANARY_WEBHOOK_URL` to receive redacted JSON POST alerts after database transactions commit. Payloads include a top-level `text` summary compatible with Slack incoming webhooks alongside structured fields, and an optional `X-Canary-Signature` HMAC header when `CANARY_WEBHOOK_SECRET` is set. Ensure a queue worker is running if your queue connection is not `sync`. On the `sync` queue the webhook is sent inside the request that tripped it (bounded by `webhook_timeout_seconds`), so a real queue is recommended in production.
+- **Transactions**: Credential canaries can trip on a query inside one of your application's database transactions. If that transaction rolls back, a trip written on the same connection rolls back with it and its webhook is discarded. Set `canary.storage.connection` to a dedicated connection (a second connection entry pointing at the same database works) to keep those trips.
 
 ## Credential Canaries
 
