@@ -127,7 +127,7 @@ class Redactor
         }
 
         if (mb_strlen($clean) > $maxLength) {
-            return mb_substr($clean, 0, $maxLength).'...';
+            return mb_substr($clean, 0, $maxLength - 3).'...';
         }
 
         return $clean;
@@ -135,6 +135,9 @@ class Redactor
 
     /**
      * Truncate the user agent string to the configured maximum length.
+     *
+     * The length is capped at the 512-character `user_agent` column so a larger
+     * configured value cannot make inserts fail on strict databases.
      */
     public function truncateUserAgent(?string $userAgent): ?string
     {
@@ -142,7 +145,7 @@ class Redactor
             return null;
         }
 
-        $maxLength = max(32, (int) config('canary.redaction.max_user_agent_length', 512));
+        $maxLength = min(512, max(32, (int) config('canary.redaction.max_user_agent_length', 512)));
 
         return mb_substr(trim($userAgent), 0, $maxLength);
     }

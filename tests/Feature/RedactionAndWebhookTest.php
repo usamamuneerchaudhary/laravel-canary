@@ -7,7 +7,18 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Usamamuneerchaudhary\Canary\Jobs\SendCanaryWebhook;
 use Usamamuneerchaudhary\Canary\Models\CanaryTrip;
+use Usamamuneerchaudhary\Canary\Support\Redactor;
 use Usamamuneerchaudhary\Canary\Support\TokenStore;
+
+it('keeps truncated paths and user agents within their column lengths', function (): void {
+    config()->set('canary.redaction.max_user_agent_length', 4096);
+
+    $redactor = app(Redactor::class);
+
+    expect(mb_strlen((string) $redactor->redactPath('/'.str_repeat('a', 5000))))->toBe(2048);
+    expect(mb_strlen((string) $redactor->redactText(str_repeat('b', 1000))))->toBe(256);
+    expect(mb_strlen((string) $redactor->truncateUserAgent(str_repeat('c', 4096))))->toBe(512);
+});
 
 it('drops forbidden headers and strips secrets from webhook payloads', function (): void {
     Http::preventStrayRequests();
