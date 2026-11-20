@@ -37,7 +37,7 @@ class CanaryMiddleware
     }
 
     /**
-     * Run request-level credential and fingerprint checks while isolating any errors.
+     * Run request-level credential checks everywhere and fingerprint checks off decoy routes, isolating any errors.
      */
     private function inspectSafely(Request $request): void
     {
@@ -46,11 +46,14 @@ class CanaryMiddleware
         }
 
         try {
+            $this->credentials->inspectRequest($request);
+
+            // Decoys already record the probe, so payload fingerprints would only duplicate it.
+            // Credential canaries still run there: a leaked token sent to /.env is a critical signal.
             if ($request->route()?->named('canary.decoy.*')) {
                 return;
             }
 
-            $this->credentials->inspectRequest($request);
             $this->fingerprinter->inspect($request);
         } catch (Throwable $exception) {
             Log::warning('Canary request inspection failed.', [

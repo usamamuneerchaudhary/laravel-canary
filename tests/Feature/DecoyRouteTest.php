@@ -8,7 +8,9 @@ use Usamamuneerchaudhary\Canary\Enums\TripKind;
 use Usamamuneerchaudhary\Canary\Enums\TripSeverity;
 use Usamamuneerchaudhary\Canary\Events\CanaryTripped;
 use Usamamuneerchaudhary\Canary\Jobs\SendCanaryWebhook;
+use Usamamuneerchaudhary\Canary\Models\CanaryToken;
 use Usamamuneerchaudhary\Canary\Models\CanaryTrip;
+use Usamamuneerchaudhary\Canary\Support\TokenStore;
 
 it('returns 404 on a bait path, records one trip, and sets no session cookie', function (): void {
     Event::fake([CanaryTripped::class]);
@@ -62,4 +64,27 @@ it('does not double-record a fingerprint trip when a decoy request includes a pa
 
     expect(CanaryTrip::query()->count())->toBe(1);
     expect(CanaryTrip::query()->first()?->kind)->toBe(TripKind::Decoy);
+});
+
+it('records a critical credential trip when a canary token is sent to a decoy route', function (): void {
+    $issued = app(TokenStore::class)->issue('env-bait');
+
+    $this->withHeaders(['Authorization' => 'Bearer '.$issued['secret']])
+        ->get('/.env')
+        ->assertNotFound();
+
+    $kinds = CanaryTrip::query()
+        ->pluck('kind')
+        ->map(static fn (TripKind $kind): string => $kind->value)
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($kinds)->toBe(['credential', 'decoy']);
+
+    $credential = CanaryTrip::query()->where('kind', TripKind::Credential)->first();
+
+    expect($credential?->severity)->toBe(TripSeverity::Critical);
+    expect($credential?->signal)->toBe('env-bait');
+    expect(CanaryToken::query()->where('label', 'env-bait')->value('trips_count'))->toBe(1);
 });
