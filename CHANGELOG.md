@@ -2,7 +2,7 @@
 
 All notable changes to Laravel Canary are documented here.
 
-## 1.0.1 - Unreleased
+## 1.0.1 - 2026-12-02
 
 - Fixed canary tokens sent to decoy routes (for example `Authorization: Bearer cnr_...` against `/.env`) recording only a decoy trip; they now also record a critical credential trip and increment the token's trip count.
 - Fixed custom-format token secrets being stored and sent to webhooks in clear; the matched secret is now redacted from paths, excerpts, and headers, including URL-encoded forms. `TokenStore::matchValue()` now also returns the matched `value`.
