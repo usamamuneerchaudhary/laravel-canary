@@ -26,7 +26,8 @@ class Redactor
     /**
      * Extract only allow-listed headers from the incoming request, masking tokens and secrets in their values.
      *
-     * Allow-listed headers such as Referer or Origin can still carry a token in a URL.
+     * Allow-listed headers such as Referer or Origin can still carry a token in a URL,
+     * so Referer is reduced to its origin before masking.
      *
      * @param  list<string>  $secrets
      * @return array<string, string>
@@ -65,6 +66,11 @@ class Redactor
             }
 
             $joined = implode(', ', array_filter($values, static fn ($value): bool => is_string($value)));
+
+            if ($normalized === 'referer') {
+                $joined = $this->toOrigin($joined);
+            }
+
             $clean = $this->sanitize($joined, $secrets, 512);
 
             if ($clean === null) {
@@ -171,5 +177,25 @@ class Redactor
         }
 
         return mb_scrub($value, 'UTF-8');
+    }
+
+    /**
+     * Reduce a Referer value to its scheme, host, and port.
+     *
+     * The path and query of a Referer can carry password reset tokens or signed
+     * URL signatures. Returns an empty string, which drops the header, when the
+     * value is not an absolute URL.
+     */
+    private function toOrigin(string $referer): string
+    {
+        $parts = parse_url(trim($referer));
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return '';
+        }
+
+        $origin = strtolower($parts['scheme']).'://'.$parts['host'];
+
+        return isset($parts['port']) ? $origin.':'.$parts['port'] : $origin;
     }
 }

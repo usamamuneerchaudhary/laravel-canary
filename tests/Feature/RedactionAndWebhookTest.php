@@ -194,6 +194,17 @@ it('records a decoy trip when the user agent and body contain invalid UTF-8', fu
     expect(json_encode($trip->toWebhookPayload()))->toBeString();
 });
 
+it('stores only the origin of the referer header', function (): void {
+    $this->withHeaders([
+        'Referer' => 'https://app.example.test:8443/reset-password/reset-token-value?email=jane%40example.com',
+    ])->get('/.env')->assertNotFound();
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip?->headers['referer'] ?? null)->toBe('https://app.example.test:8443');
+    expect(json_encode($trip?->headers))->not->toContain('reset-token-value');
+});
+
 it('rolls back only its own writes when recording a trip fails inside a host transaction', function (): void {
     CanaryTrip::created(static function (): void {
         throw new RuntimeException('Simulated trip write failure.');
