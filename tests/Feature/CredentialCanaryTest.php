@@ -174,3 +174,32 @@ it('keeps recording repeat query matches outside HTTP requests', function (): vo
 
     expect(CanaryTrip::query()->where('signal', 'worker-bait')->count())->toBe(2);
 });
+
+it('trips when a canary token is sent as a Basic auth username or password', function (string $credentials): void {
+    $issued = app(TokenStore::class)->issue('basic-bait');
+    $basic = str_replace('{secret}', $issued['secret'], $credentials);
+
+    $this->withHeaders([
+        'Authorization' => 'Basic '.base64_encode($basic),
+    ])->get('/normal')->assertOk();
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip)->not->toBeNull();
+    expect($trip->signal)->toBe('basic-bait');
+    expect($trip->meta['source'] ?? null)->toBe('authorization_header');
+    expect(CanaryToken::query()->where('label', 'basic-bait')->value('trips_count'))->toBe(1);
+})->with([
+    'username' => ['{secret}:'],
+    'password' => ['api:{secret}'],
+]);
+
+it('does not trip on Basic auth credentials that are not canary tokens', function (): void {
+    app(TokenStore::class)->issue('basic-bait');
+
+    $this->withHeaders([
+        'Authorization' => 'Basic '.base64_encode('jane:not-a-canary'),
+    ])->get('/normal')->assertOk();
+
+    expect(CanaryTrip::query()->count())->toBe(0);
+});

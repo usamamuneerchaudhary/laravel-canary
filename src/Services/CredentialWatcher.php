@@ -52,15 +52,16 @@ class CredentialWatcher
         $authorization = $request->header('Authorization');
 
         if (is_string($authorization) && $authorization !== '') {
-            $stripped = preg_replace('/^(?:Bearer|Basic)\s+/i', '', trim($authorization)) ?? trim($authorization);
-            $match = $this->tokens->matchValue($stripped);
+            foreach ($this->authorizationCandidates($authorization) as $candidate) {
+                $match = $this->tokens->matchValue($candidate);
 
-            if ($match !== null) {
-                $this->recordTokenTrip($match, $request, '[REDACTED_TOKEN] in Authorization header', [
-                    'source' => 'authorization_header',
-                ]);
+                if ($match !== null) {
+                    $this->recordTokenTrip($match, $request, '[REDACTED_TOKEN] in Authorization header', [
+                        'source' => 'authorization_header',
+                    ]);
 
-                return;
+                    return;
+                }
             }
         }
 
@@ -272,6 +273,39 @@ class CredentialWatcher
     {
         $this->suppressedAuthHash = null;
         $this->suppressedAuthUntil = 0.0;
+    }
+
+    /**
+     * Return the values in an Authorization header that could be a canary token.
+     *
+     * Leaked API keys are often tried as a Basic username or password (`curl -u key:`),
+     * so Basic credentials are decoded and each part is checked as well as the raw value.
+     *
+     * @return list<string>
+     */
+    private function authorizationCandidates(string $authorization): array
+    {
+        $value = trim($authorization);
+        $credentials = preg_replace('/^(?:Bearer|Basic)\s+/i', '', $value) ?? $value;
+        $candidates = [$credentials];
+
+        if (preg_match('/^Basic\s+/i', $value) !== 1) {
+            return $candidates;
+        }
+
+        $decoded = base64_decode($credentials, true);
+
+        if (! is_string($decoded) || $decoded === '') {
+            return $candidates;
+        }
+
+        foreach (explode(':', $decoded, 2) as $part) {
+            if ($part !== '') {
+                $candidates[] = $part;
+            }
+        }
+
+        return $candidates;
     }
 
     /**
