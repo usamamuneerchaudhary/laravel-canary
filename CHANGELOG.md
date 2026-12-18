@@ -2,7 +2,7 @@
 
 All notable changes to Laravel Canary are documented here.
 
-## 1.0.2 - Unreleased
+## 1.0.2 -  2026-12-18
 
 - Fixed trips being lost when a scanner sends invalid UTF-8 in the user agent, headers, path, or body: the JSON `headers` cast threw and strict MySQL or Postgres rejected the row. Invalid bytes are now replaced before storage.
 - Fixed canary tokens sent as a Basic auth username or password (for example `curl -u cnr_...:`) not being detected; Basic credentials are now decoded and each part is checked.
