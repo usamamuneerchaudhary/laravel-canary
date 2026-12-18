@@ -150,7 +150,10 @@ it('redacts custom-format token secrets from stored paths and headers', function
     $secret = 'AKIAFAKECANARY0001';
     app(TokenStore::class)->issue('aws-bait', $secret);
 
-    $this->withHeaders(['Referer' => 'https://evil.test/?leak='.$secret])
+    $this->withHeaders([
+        'Referer' => 'https://evil.test/?leak='.$secret,
+        'User-Agent' => 'Scanner/'.$secret,
+    ])
         ->get('/files/'.$secret.'?k='.$secret)
         ->assertNotFound();
 
@@ -159,16 +162,24 @@ it('redacts custom-format token secrets from stored paths and headers', function
     expect($trip?->signal)->toBe('aws-bait');
     expect($trip?->path)->toBe('/files/[REDACTED]');
     expect($trip?->headers['referer'] ?? null)->toBe('https://evil.test');
+    expect($trip?->headers['user-agent'] ?? null)->toBe('Scanner/[REDACTED]');
+    expect($trip?->user_agent)->toBe('Scanner/[REDACTED]');
     expect(json_encode($trip?->toArray()))->not->toContain($secret);
 });
 
 it('masks cnr_ tokens inside allow-listed headers on decoy trips', function (): void {
-    $this->withHeaders(['Referer' => 'https://evil.test/?leak=cnr_NotARegisteredToken123'])
+    $this->withHeaders([
+        'Referer' => 'https://evil.test/?leak=cnr_NotARegisteredToken123',
+        'User-Agent' => 'Scanner/cnr_NotARegisteredToken123',
+    ])
         ->get('/.env')
         ->assertNotFound();
 
-    expect(CanaryTrip::query()->first()?->headers['referer'] ?? null)
-        ->toBe('https://evil.test');
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip?->headers['referer'] ?? null)->toBe('https://evil.test');
+    expect($trip?->headers['user-agent'] ?? null)->toBe('Scanner/[REDACTED_TOKEN]');
+    expect($trip?->user_agent)->toBe('Scanner/[REDACTED_TOKEN]');
 });
 
 it('does not break the request when the canary_trips table is missing', function (): void {

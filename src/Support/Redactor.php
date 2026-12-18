@@ -148,20 +148,19 @@ class Redactor
     }
 
     /**
-     * Truncate the user agent string to the configured maximum length.
+     * Mask tokens and secrets in the user agent, then truncate it to the configured maximum length.
      *
      * The length is capped at the 512-character `user_agent` column so a larger
      * configured value cannot make inserts fail on strict databases.
+     * Returns null when the user agent is null or empty after trimming.
+     *
+     * @param  list<string>  $secrets
      */
-    public function truncateUserAgent(?string $userAgent): ?string
+    public function truncateUserAgent(?string $userAgent, array $secrets = []): ?string
     {
-        if (! is_string($userAgent) || trim($userAgent) === '') {
-            return null;
-        }
-
         $maxLength = min(512, max(32, (int) config('canary.redaction.max_user_agent_length', 512)));
 
-        return mb_substr(trim($this->toValidUtf8($userAgent)), 0, $maxLength);
+        return $this->sanitize($userAgent, $secrets, $maxLength);
     }
 
     /**

@@ -58,7 +58,7 @@ class TripRecorder
                 'method' => $request !== null ? mb_substr($request->method(), 0, 16) : null,
                 'path' => $request !== null ? $this->redactor->redactPath('/'.ltrim($request->path(), '/'), $secrets) : null,
                 'ip' => $request?->ip(),
-                'user_agent' => $this->redactor->truncateUserAgent($request?->userAgent()),
+                'user_agent' => $this->redactor->truncateUserAgent($request?->userAgent(), $secrets),
                 'user_id' => $userId !== null ? (string) $userId : null,
                 'headers' => $request !== null ? $this->redactor->sanitizeHeaders($request, $secrets) : [],
                 'excerpt' => $this->redactor->redactText($excerpt, $secrets),
