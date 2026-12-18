@@ -64,3 +64,18 @@ it('still records command injection in query values', function (): void {
     expect($trip->kind)->toBe(TripKind::Fingerprint);
     expect($trip->signal)->toBe('cmd_injection');
 });
+
+it('does not trigger on prose that only resembles command injection or a tautology', function (string $body): void {
+    $this->postJson('/posts', ['body' => $body])->assertOk();
+
+    expect(CanaryTrip::query()->count())->toBe(0);
+})->with([
+    'semicolon then id' => ['Thanks so much; id love to join next week'],
+    'quote then and true' => ['She said "hello" and true friends stayed.'],
+]);
+
+it('still records tautologies that end in a SQL comment', function (): void {
+    $this->postJson('/posts', ['body' => "' or true--"])->assertOk();
+
+    expect(CanaryTrip::query()->value('signal'))->toBe('sqli_tautology');
+});

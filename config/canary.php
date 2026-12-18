@@ -72,10 +72,10 @@ return [
         'rules' => [
             'path_traversal' => '/(?:\.\.[\/\\\\]|%2e%2e(?:%2f|%5c|\/|\\\\)|\/etc\/(?:passwd|shadow)|boot\.ini|win\.ini)/i',
             'sqli_union_select' => '/\bunion\s+(?:all\s+)?select\s+(?:null\b|\d+|[\'"\*]|\b[a-z_][a-z0-9_]*\s*(?:,\s*[a-z_][a-z0-9_]*\s*)*\bfrom\b)/i',
-            'sqli_tautology' => '/(?:\'|")\s*(?:or|and)\s+(?:\d+\s*=\s*\d+|true\b|\'[^\']*\'=\'[^\']*\'|"[^"]*"="[^"]*")/i',
+            'sqli_tautology' => '/(?:\'|")\s*(?:or|and)\s+(?:\d+\s*=\s*\d+|true\s*(?:--|#|\/\*|\)|;|$)|\'[^\']*\'=\'[^\']*\'|"[^"]*"="[^"]*")/i',
             'sqli_time_blind' => '/\b(?:sleep\s*\(\s*\d+\s*\)|pg_sleep\s*\(\s*\d+\s*\)|benchmark\s*\(\s*\d+|waitfor\s+delay\s+[\'"]\d)/i',
             'sqli_stacked_ddl' => '/;\s*(?:drop|truncate|alter)\s+(?:table|database)\b/i',
-            'cmd_injection' => '/(?:[;&|`]\s*(?:\/bin\/(?:ba)?sh|whoami\b|id\b(?!\s*[=\[])|uname\s+-a|cat\s+\/etc\/|curl\s+https?:\/\/|wget\s+https?:\/\/)|\$\(\s*(?:whoami|id|uname|cat|curl|wget)\b)/i',
+            'cmd_injection' => '/(?:[;&|`]\s*(?:\/bin\/(?:ba)?sh|whoami\b|id\s*(?:$|[;&|#`)])|uname\s+-a|cat\s+\/etc\/|curl\s+https?:\/\/|wget\s+https?:\/\/)|\$\(\s*(?:whoami|id|uname|cat|curl|wget)\b)/i',
         ],
     ],
 
