@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Usamamuneerchaudhary\Canary\Enums\TripKind;
 use Usamamuneerchaudhary\Canary\Enums\TripSeverity;
@@ -136,4 +138,22 @@ it('registers the daily prune on the scheduler', function (): void {
 
     expect($events)->toHaveCount(1);
     expect($events->first()?->expression)->toBe('30 3 * * *');
+});
+
+it('authorizes Canary resources against the panel auth guard rather than the default guard', function (): void {
+    config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+    Filament::getPanel('admin')->authGuard('admin');
+
+    $user = User::query()->create([
+        'name' => 'Panel Admin',
+        'email' => 'panel-admin@example.com',
+        'password' => bcrypt('secret'),
+    ]);
+
+    Gate::define('canary.view', static fn (User $actor): bool => $actor->email === 'panel-admin@example.com');
+    Auth::guard('admin')->setUser($user);
+
+    expect(Auth::guard('web')->check())->toBeFalse();
+    expect(CanaryTripResource::canViewAny())->toBeTrue();
+    expect(CanaryTokenResource::canViewAny())->toBeTrue();
 });

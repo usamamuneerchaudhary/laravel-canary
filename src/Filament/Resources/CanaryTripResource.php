@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Usamamuneerchaudhary\Canary\Filament\Resources;
 
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
@@ -61,10 +62,12 @@ class CanaryTripResource extends Resource
 
     /**
      * Gate trip access fail-closed through canary.view and any host policy.
+     *
+     * Uses the current panel's auth guard, so panels on a non-default guard work.
      */
     public static function canViewAny(): bool
     {
-        $user = auth()->user();
+        $user = Filament::auth()->user();
         $ability = (string) config('canary.filament.gate', 'canary.view');
 
         return $user !== null
