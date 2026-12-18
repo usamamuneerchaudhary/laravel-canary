@@ -30,13 +30,13 @@ Because real users never request `/wp-login.php` on a custom SaaS app, never aut
    Registers unadvertised bait endpoints such as `/.env`, `/.env.backup`, `/.git/config`, `/wp-login.php`, `/wp-admin`, `/xmlrpc.php`, `/phpinfo.php`, `/adminer.php`, `/actuator/health`, `/api/v1/debug`, and `/server-status`. Any path your application already defines is skipped automatically. Every hit returns your app's standard `404` without revealing that a trap exists.
 
 2. **Credential Canaries (Honey Tokens and Identities)**
-   Generates non-loginable `cnr_...` tokens via `php artisan canary:token` that you can plant in decoy `.env` files, internal runbooks, or honey configs, alongside optional canary identities (such as `canary-admin@localhost`). Canary watches authentication attempts, `Authorization` headers, request inputs, and SQL query bindings. If a canary identity ever authenticates, Canary immediately logs the session out and raises a critical alert.
+   Generates non-loginable `cnr_...` tokens via `php artisan canary:token` that you can plant in decoy `.env` files, internal runbooks, or honey configs, alongside optional canary identities (such as `canary-admin@localhost`). Canary watches authentication attempts, `Authorization` headers (Bearer and both parts of Basic credentials), request inputs, and SQL query bindings. If a canary identity ever authenticates, Canary immediately logs the session out and raises a critical alert.
 
 3. **Payload Fingerprinting (Reconnaissance Detection)**
    Inspects request paths, query and form keys and values, and bounded text/JSON/XML bodies for high-confidence path traversal, SQL injection (`UNION SELECT`, tautologies, time-based blind payloads, stacked DDL), and command injection patterns. Fingerprints record and alert only, never blocking or throttling real routes.
 
 4. **Strict Redaction and Cooldown Alerting**
-   Stores only allow-listed headers (`User-Agent`, `Accept`, `Host`, `Referer`, `X-Forwarded-For`, etc.) and strips `Cookie`, `Authorization`, `X-Api-Key`, CSRF headers, and any matched `cnr_...` secrets from excerpts and webhook payloads. Alerts go to your Laravel log, dispatch the `CanaryTripped` event for custom workflows, and queue Slack-compatible JSON webhooks with optional HMAC signatures (`X-Canary-Signature`). Repeat alerts for the same IP, kind, and signal collapse for 15 minutes by default.
+   Stores only allow-listed headers (`User-Agent`, `Accept`, `Host`, `Referer`, `X-Forwarded-For`, etc.) and strips `Cookie`, `Authorization`, `X-Api-Key`, CSRF headers, and any matched `cnr_...` secrets from excerpts and webhook payloads. `Referer` is reduced to its origin so reset tokens in its path or query are never stored. Alerts go to your Laravel log, dispatch the `CanaryTripped` event for custom workflows, and queue Slack-compatible JSON webhooks with optional HMAC signatures (`X-Canary-Signature`). Repeat alerts for the same IP, kind, and signal collapse for 15 minutes by default.
 
 5. **Filament v5 Visibility**
    Includes an optional `CanaryPlugin` with read-only `Canary Trips` and `Canary Tokens` resources, gated fail-closed behind the `canary.view` ability.
@@ -52,6 +52,7 @@ Laravel Canary is designed to observe without getting in the way of normal users
 - **Bounded inspection**: Raw body inspection skips `GET`/`HEAD`/`OPTIONS` requests and binary uploads (such as multipart files), reading at most `8192` bytes (`canary.fingerprints.max_body_bytes`) for text, JSON, or XML payloads. URL-encoded form fields are inspected individually rather than as one raw string.
 - **Lightweight query watching**: The `DB::listen` hook skips queries with empty bindings, ignores `canary_trips` and `canary_tokens`, returns immediately when no tokens or identities are configured, caches SHA-256 token hashes in memory and cache without decrypting secrets, and compares values with `hash_equals`.
 - **Route caching compatible**: Decoy routes register inside `booted()` after application routes load. Running `php artisan route:cache` compiles them cleanly; when routes are already cached, Canary skips duplicate registration at runtime.
+- **Catch-all routes win**: Laravel matches routes in registration order, so an application catch-all such as `Route::get('/{any}', ...)->where('any', '.*')` answers bait paths before the decoys see them. `Route::fallback()` is matched last and does not interfere.
 - **Never reads disk files**: Decoy handlers for `/.env` or `/.git/config` never touch the filesystem; they immediately record metadata and call `abort(404)`.
 
 ## Installation

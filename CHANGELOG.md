@@ -2,6 +2,16 @@
 
 All notable changes to Laravel Canary are documented here.
 
+## 1.0.2 - Unreleased
+
+- Fixed trips being lost when a scanner sends invalid UTF-8 in the user agent, headers, path, or body: the JSON `headers` cast threw and strict MySQL or Postgres rejected the row. Invalid bytes are now replaced before storage.
+- Fixed canary tokens sent as a Basic auth username or password (for example `curl -u cnr_...:`) not being detected; Basic credentials are now decoded and each part is checked.
+- Fixed the Filament resources checking the default auth guard instead of the panel's guard, which hid them on panels that use `->authGuard(...)`.
+- Fixed the `cmd_injection` and `sqli_tautology` rules matching ordinary prose such as `thanks; id love to` and `"hello" and true friends`.
+- Changed the stored `Referer` header to its origin (scheme, host, and port) so reset tokens and signed URL signatures in the path or query are never stored or sent to webhooks. A relative or malformed `Referer` is dropped.
+- Changed trip recording to write the trip and token counter in one transaction, which runs as a savepoint inside an open application transaction, so a failed Canary insert no longer leaves a Postgres transaction aborted.
+- Added `.gitattributes` so tests and CI files are not shipped in the Composer archive, and Dependabot for GitHub Actions.
+
 ## 1.0.1 - 2026-12-02
 
 - Fixed canary tokens sent to decoy routes (for example `Authorization: Bearer cnr_...` against `/.env`) recording only a decoy trip; they now also record a critical credential trip and increment the token's trip count.
