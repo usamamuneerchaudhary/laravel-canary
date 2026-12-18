@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Usamamuneerchaudhary\Canary\Services;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 use Usamamuneerchaudhary\Canary\Enums\TripKind;
@@ -52,7 +51,7 @@ class TripRecorder
             $now = now();
             $userId = $request?->user()?->getAuthIdentifier();
 
-            $trip = CanaryTrip::query()->create([
+            $attributes = [
                 'kind' => $kind,
                 'severity' => $severity,
                 'signal' => mb_substr($this->redactor->toValidUtf8($signal), 0, 255),
@@ -65,17 +64,9 @@ class TripRecorder
                 'excerpt' => $this->redactor->redactText($excerpt, $secrets),
                 'meta' => $meta !== [] ? $meta : null,
                 'tripped_at' => $now,
-            ]);
+            ];
 
-            if ($token !== null) {
-                CanaryToken::query()
-                    ->whereKey($token->getKey())
-                    ->update([
-                        'trips_count' => DB::raw('trips_count + 1'),
-                        'last_tripped_at' => $now,
-                    ]);
-            }
-
+            $trip = $this->persist($attributes, $token);
         } catch (Throwable $exception) {
             Log::warning('Canary failed to record trip.', [
                 'kind' => $kind->value,
@@ -89,6 +80,32 @@ class TripRecorder
         $this->notify($trip);
 
         return $trip;
+    }
+
+    /**
+     * Insert the trip and bump the token counter inside one transaction on the Canary connection.
+     *
+     * When the host app already has a transaction open on that connection this runs
+     * in a savepoint, so a failed insert rolls back only Canary's writes and does not
+     * leave a Postgres transaction aborted for the rest of the request.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function persist(array $attributes, ?CanaryToken $token): CanaryTrip
+    {
+        return CanaryTrip::query()->getConnection()->transaction(
+            static function () use ($attributes, $token): CanaryTrip {
+                $trip = CanaryTrip::query()->create($attributes);
+
+                if ($token !== null) {
+                    CanaryToken::query()
+                        ->whereKey($token->getKey())
+                        ->increment('trips_count', 1, ['last_tripped_at' => $attributes['tripped_at']]);
+                }
+
+                return $trip;
+            },
+        );
     }
 
     /**

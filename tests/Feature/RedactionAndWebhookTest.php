@@ -3,14 +3,19 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Usamamuneerchaudhary\Canary\Enums\TripKind;
+use Usamamuneerchaudhary\Canary\Enums\TripSeverity;
 use Usamamuneerchaudhary\Canary\Events\CanaryTripped;
 use Usamamuneerchaudhary\Canary\Jobs\SendCanaryWebhook;
 use Usamamuneerchaudhary\Canary\Models\CanaryTrip;
+use Usamamuneerchaudhary\Canary\Services\TripRecorder;
 use Usamamuneerchaudhary\Canary\Support\Redactor;
 use Usamamuneerchaudhary\Canary\Support\TokenStore;
+use Usamamuneerchaudhary\Canary\Tests\Fixtures\User;
 
 it('keeps truncated paths and user agents within their column lengths', function (): void {
     config()->set('canary.redaction.max_user_agent_length', 4096);
@@ -187,4 +192,26 @@ it('records a decoy trip when the user agent and body contain invalid UTF-8', fu
     expect($trip->headers)->toHaveKey('user-agent');
     expect($trip->toWebhookPayload())->toBeArray();
     expect(json_encode($trip->toWebhookPayload()))->toBeString();
+});
+
+it('rolls back only its own writes when recording a trip fails inside a host transaction', function (): void {
+    CanaryTrip::created(static function (): void {
+        throw new RuntimeException('Simulated trip write failure.');
+    });
+
+    DB::transaction(function (): void {
+        $level = DB::transactionLevel();
+
+        User::query()->create(['name' => 'Host', 'email' => 'host-write@example.com']);
+
+        $trip = app(TripRecorder::class)->record(TripKind::Decoy, TripSeverity::High, '/.env');
+
+        expect($trip)->toBeNull();
+        expect(DB::transactionLevel())->toBe($level);
+    });
+
+    CanaryTrip::flushEventListeners();
+
+    expect(CanaryTrip::query()->count())->toBe(0);
+    expect(User::query()->where('email', 'host-write@example.com')->exists())->toBeTrue();
 });
