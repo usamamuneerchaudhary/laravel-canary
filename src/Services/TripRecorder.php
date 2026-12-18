@@ -28,6 +28,7 @@ class TripRecorder
     /**
      * Persist a redacted canary trip, increment token statistics, and trigger alerts.
      *
+     * Invalid UTF-8 in the signal, path, headers, and excerpt is scrubbed first.
      * Returns null early when Canary is disabled or when persistence fails.
      *
      * @param  array<string, mixed>  $meta
@@ -54,7 +55,7 @@ class TripRecorder
             $trip = CanaryTrip::query()->create([
                 'kind' => $kind,
                 'severity' => $severity,
-                'signal' => mb_substr($signal, 0, 255),
+                'signal' => mb_substr($this->redactor->toValidUtf8($signal), 0, 255),
                 'method' => $request !== null ? mb_substr($request->method(), 0, 16) : null,
                 'path' => $request !== null ? $this->redactor->redactPath('/'.ltrim($request->path(), '/'), $secrets) : null,
                 'ip' => $request?->ip(),

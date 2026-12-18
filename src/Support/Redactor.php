@@ -112,7 +112,7 @@ class Redactor
             return null;
         }
 
-        $clean = $value;
+        $clean = $this->toValidUtf8($value);
 
         foreach ($secrets as $secret) {
             if ($secret !== '') {
@@ -155,6 +155,21 @@ class Redactor
 
         $maxLength = min(512, max(32, (int) config('canary.redaction.max_user_agent_length', 512)));
 
-        return mb_substr(trim($userAgent), 0, $maxLength);
+        return mb_substr(trim($this->toValidUtf8($userAgent)), 0, $maxLength);
+    }
+
+    /**
+     * Replace invalid UTF-8 byte sequences with "?".
+     *
+     * Scanners often send raw bytes. Left in place they make the JSON `headers`
+     * cast throw and strict MySQL or Postgres reject the insert, losing the trip.
+     */
+    public function toValidUtf8(string $value): string
+    {
+        if (mb_check_encoding($value, 'UTF-8')) {
+            return $value;
+        }
+
+        return mb_scrub($value, 'UTF-8');
     }
 }

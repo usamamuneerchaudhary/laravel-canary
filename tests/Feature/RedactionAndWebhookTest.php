@@ -172,3 +172,19 @@ it('does not break the request when the canary_trips table is missing', function
     $this->get('/.env')->assertNotFound();
     $this->get('/normal')->assertOk();
 });
+
+it('records a decoy trip when the user agent and body contain invalid UTF-8', function (): void {
+    $this->call('POST', '/wp-login.php', [], [], [], [
+        'HTTP_USER_AGENT' => "Scanner\xC0\xAF/1.0",
+        'CONTENT_TYPE' => 'application/octet-stream',
+    ], "log=admin\xFF\xFE&pwd=x")->assertNotFound();
+
+    $trip = CanaryTrip::query()->first();
+
+    expect($trip)->not->toBeNull();
+    expect(mb_check_encoding((string) $trip->user_agent, 'UTF-8'))->toBeTrue();
+    expect(mb_check_encoding((string) $trip->excerpt, 'UTF-8'))->toBeTrue();
+    expect($trip->headers)->toHaveKey('user-agent');
+    expect($trip->toWebhookPayload())->toBeArray();
+    expect(json_encode($trip->toWebhookPayload()))->toBeString();
+});
