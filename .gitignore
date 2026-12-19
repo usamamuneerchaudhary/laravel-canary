@@ -6,3 +6,4 @@ composer.lock
 .vscode/
 .DS_Store
 .slipway-cache/
+/art/brand-kit/
