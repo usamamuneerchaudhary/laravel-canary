@@ -26,7 +26,7 @@ return [
                 'pins' => [
                     'actions/cache' => '55cc8345863c7cc4c66a329aec7e433d2d1c52a9', // v6.1.0
                     'actions/checkout' => '3d3c42e5aac5ba805825da76410c181273ba90b1', // v7.0.1
-                    'shivammathur/setup-php' => 'eb7c497e18156a6bbabfef1d3a82760b9eda3962', // v2
+                    'shivammathur/setup-php' => 'c91f2a269170e088f7ac26baf75b2ed61772ce8a', // v2.41.0
                 ],
             ],
         ],
